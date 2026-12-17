@@ -88,7 +88,15 @@ flutter:
     - assets/saadi.json.gz
     - assets/en.json.gz
     - assets/quran_lab/
-    - assets/fonts/quran_fonts_qfc4/
+    # NOTE: assets/fonts/quran_fonts_qfc4/ (604 page fonts, ~65MB) is
+    # intentionally NOT bundled in the Muslim app build. The host app
+    # seeds the library's on-disk font cache (quran_fonts_cache) by
+    # downloading the fonts on demand, so the library code stays
+    # unmodified. This is a build-only customization kept on the
+    # `build/no-bundled-qcf4-fonts` branch (see BUILD_BRANCH.md) and
+    # must NOT be merged into the public release. The folder stays in
+    # the repo as the source for packaging that ZIP (see the host
+    # app's tools/package_downloadable_assets.sh).
 
   fonts:
     - family: kufi
