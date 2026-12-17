@@ -36,7 +36,9 @@ void main() {
 
   io.File versionFile() => io.File('${cacheDir().path}/cache_version.txt');
 
-  test('تثبيت قديم بلا ملف إصدار: يُبطَل الكاش وتُعاد الخطوط من الـ assets',
+  // ملاحظة: خطوط QCF4 لم تعد مضمّنة في assets (تُزرع في الكاش من التطبيق
+  // المضيف)، لذا بعد إبطال الكاش لا يُعاد إنشاء page1.ttf داخل المكتبة.
+  test('تثبيت قديم بلا ملف إصدار: يُبطَل الكاش ويُعاد بناء ملف الإصدار',
       () async {
     cacheDir().createSync(recursive: true);
     io.File('${cacheDir().path}/stale_marker.txt').writeAsStringSync('قديم');
@@ -51,9 +53,9 @@ void main() {
       reason: 'الكاش القديم (قبل آلية الإصدار) يجب أن يُفرَّغ',
     );
     expect(
-      io.File('${cacheDir().path}/page1.ttf').lengthSync(),
-      greaterThan(10000),
-      reason: 'الخط يُعاد فكه من الـ asset المحدث بعد التفريغ',
+      io.File('${cacheDir().path}/page1.ttf').existsSync(),
+      isFalse,
+      reason: 'الخطوط لم تعد في assets؛ الكاش القديم يُفرَّغ ولا يُملأ هنا',
     );
   });
 
@@ -95,8 +97,9 @@ void main() {
       isFalse,
     );
     expect(
-      io.File('${cacheDir().path}/page1.ttf').lengthSync(),
-      greaterThan(10000),
+      io.File('${cacheDir().path}/page1.ttf').existsSync(),
+      isFalse,
+      reason: 'الخطوط لم تعد في assets؛ الكاش الفاسد الإصدار يُفرَّغ',
     );
   });
 }
