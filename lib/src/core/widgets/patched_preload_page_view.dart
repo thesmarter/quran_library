@@ -43,10 +43,65 @@ class PatchedPreloadPageView extends StatefulWidget {
 class _PatchedPreloadPageViewState extends State<PatchedPreloadPageView> {
   int _lastReportedPage = 0;
 
+  /// آخر صفحة مرصودة من مستمع المتحكّم (يلتقط حتى التصحيحات الصامتة بلا
+  /// إشعارات تمرير مثل `forcePixels`). عند الفك يكون موضع الطفل قد
+  /// فُنِّك من المتحكّم، فلا يبقى إلا هذه القيمة المسجّلة.
+  int? _lastKnownPage;
+
   @override
   void initState() {
     super.initState();
     _lastReportedPage = widget.controller.initialPage;
+    _lastKnownPage = _lastReportedPage;
+    widget.controller.addListener(_recordControllerPage);
+  }
+
+  void _recordControllerPage() {
+    final page = _pageOf(widget.controller);
+    if (page != null) _lastKnownPage = page;
+  }
+
+  @override
+  void didUpdateWidget(PatchedPreloadPageView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      // المتحكّم استُبدل (إعادة إنشاء عند تبديل وضع العرض/النسبة/قفز
+      // لهدف): قيمة `initialPage` الجديدة هي الصفحة المعروضة عند الربط،
+      // فزامِن كشف التكرار معها وإلا كُتمت تقليبة لاحقة تساوي القيمة القديمة.
+      oldWidget.controller.removeListener(_recordControllerPage);
+      _lastReportedPage =
+          _pageOf(widget.controller) ?? widget.controller.initialPage;
+      _lastKnownPage = _lastReportedPage;
+      widget.controller.addListener(_recordControllerPage);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_recordControllerPage);
+    // شبكة أمان أخيرة: أي صفحة مستقرة لم تُبلَّغ بعد (مثلًا صُحّح موضعها
+    // صامتًا بلا إشعار تمرير، أو خرج القارئ أثناء الاستقرار) تصل المضيف
+    // الآن — من المتحكّم إن كان مرتبطًا بعد، وإلا من آخر قيمة مرصودة.
+    final currentPage = _pageOf(widget.controller) ?? _lastKnownPage;
+    if (currentPage != null &&
+        currentPage != _lastReportedPage &&
+        widget.onPageChanged != null) {
+      _lastReportedPage = currentPage;
+      widget.onPageChanged!(currentPage);
+    }
+    super.dispose();
+  }
+
+  /// الصفحة الحالية المقرّبة من [controller]، أو null إن لم يكن مرتبطًا
+  /// بعد/أثناء فك الارتباط أو مرتبطًا بأكثر من عرض (قراءة `page` تفرض
+  /// ارتباطًا وحيدًا).
+  int? _pageOf(PreloadPageController controller) {
+    if (!controller.hasClients) return null;
+    try {
+      return controller.page?.round();
+    } catch (_) {
+      return null;
+    }
   }
 
   AxisDirection _getDirection(BuildContext context) {
@@ -77,11 +132,15 @@ class _PatchedPreloadPageViewState extends State<PatchedPreloadPageView> {
       onNotification: (ScrollNotification notification) {
         if (notification.depth == 0 &&
             widget.onPageChanged != null &&
-            notification is ScrollUpdateNotification) {
+            (notification is ScrollUpdateNotification ||
+                notification is ScrollEndNotification)) {
           // نستخدم controller.page مباشرة بدل PageMetrics لتجنب
-          // تعارض الأسماء بين Flutter و preload_page_view
+          // تعارض الأسماء بين Flutter و preload_page_view.
+          // إشعار نهاية التمرير هو مرجع الصفحة المستقرة أخيرًا: يلتقط أي
+          // تصحيح موضع تم بلا تحديثات متعاقبة (كتم طابع/تصحيح أبعاد) قبل
+          // أن يخرج القارئ، وكشف التكرار نفسه يمنع أي إبلاغ مزدوج.
           final int currentPage =
-              widget.controller.page?.round() ?? _lastReportedPage;
+              _pageOf(widget.controller) ?? _lastReportedPage;
           if (currentPage != _lastReportedPage) {
             _lastReportedPage = currentPage;
             widget.onPageChanged!(currentPage);

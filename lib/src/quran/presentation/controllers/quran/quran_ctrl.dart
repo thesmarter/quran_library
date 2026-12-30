@@ -165,6 +165,12 @@ class QuranCtrl extends GetxController {
 
   @override
   void onClose() {
+    // حفظ الصفحة الحالية قبل التفكيك: الخروج من صفحة القراءة يجب ألا
+    // يفقد آخر صفحة استقر عليها القارئ حتى لو كان إشعارها هو الأخير.
+    final currentPage = state.currentPageNumber.value;
+    if (currentPage >= 1 && currentPage <= 604) {
+      saveLastPage(currentPage);
+    }
     staticPages.close();
     selectedAyahsByUnequeNumber.close();
     searchResultAyahs.close();
@@ -691,8 +697,14 @@ class QuranCtrl extends GetxController {
 
   void saveLastPage(int lastPage) {
     this.lastPage = lastPage;
-    // كتابة فورية — GetStorage يحدّث الذاكرة لحظياً ويدير كتابة القرص تلقائياً بتأجيل 16ms.
-    _quranRepository.saveLastPage(lastPage);
+    // GetStorage يحدّث الذاكرة لحظيًا ويضع كتابة القرص في طابور؛ ألحق
+    // أخطاء التفريغ بالسجل بدل إسقاط الـ Future صامتًا (كان يُهمل هنا،
+    // فقتل التطبيق قبل التفريغ يعني فقدان آخر صفحة دون أي أثر).
+    unawaited(
+      _quranRepository.saveLastPage(lastPage).catchError((Object e) {
+        log('Failed to save last page $lastPage: $e', name: 'QuranCtrl');
+      }),
+    );
     log('Saved last page: $lastPage', name: 'QuranCtrl');
   }
 
@@ -710,6 +722,9 @@ class QuranCtrl extends GetxController {
       if (localIndex >= 0 && localIndex < _localPagesCount) {
         log('Jumping to local page: $localIndex (global: $targetPage)',
             name: 'QuranCtrl');
+        // القفزة حدثت فعلًا: احفظ هدفها هنا لا تعتمد على إشعارات لاحقة
+        // قد لا تصل إن خرج القارئ فورًا (وفروع بلا عملاء لا ترسل شيئًا).
+        saveLastPage((page + 1).clamp(1, 604));
         _localPagesController!.jumpToPage(localIndex);
         return;
       }
@@ -717,12 +732,14 @@ class QuranCtrl extends GetxController {
     if (quranPagesController.hasClients) {
       log('Jumping to page: $targetPage (requested: $page, isDual: $isDual)',
           name: 'QuranCtrl');
+      saveLastPage((page + 1).clamp(1, 604));
       quranPagesController.jumpToPage(
         targetPage,
       );
     } else {
       log('Creating new PageController for page: $targetPage',
           name: 'QuranCtrl');
+      saveLastPage((page + 1).clamp(1, 604));
       quranPagesController = PreloadPageController(
         initialPage: targetPage,
         keepPage: true,
@@ -747,6 +764,9 @@ class QuranCtrl extends GetxController {
       );
     } else {
       log('Creating new PageController for page: $page', name: 'QuranCtrl');
+      // بلا عملاء لن تصل إشعارات تمرير: ثبّت الصفقة والحفظ مع إنشاء المتحكّم.
+      state.currentPageNumber.value = page + 1;
+      saveLastPage((page + 1).clamp(1, 604));
       quranPagesController = PreloadPageController(
         initialPage: page,
         keepPage: true,
@@ -815,6 +835,30 @@ class QuranCtrl extends GetxController {
             // تجاهل أي أخطاء تصريف إن كان قد صُرّف سابقًا
           }
         });
+      }
+    }
+
+    if (!needsNewController && !quranPagesController.hasClients) {
+      // شاشة جديدة تُرفق بمتحكّم قائم بلا عملاء: `initialPage` قيمته وقت
+      // إنشاء المتحكّم وقد يكون أقدم من آخر صفحة محفوظة (أُعيد إنشاؤه
+      // عند صفحة سابقة أثناء القراءة)، و`PageStorage` لمسار جديد فارغ،
+      // فيبدأ العرض من القديم — صفحة للخلف. الصفحة المحفوظة في التخزين
+      // هي الأحدث دائمًا (تُكتب لحظيًا في الذاكرة عند كل حفظ)، فأعد
+      // إنشاء المتحكّم بها كما في فرع needsNewController أعلاه.
+      final savedIndex =
+          ((_quranRepository.getLastPage() ?? 1) - 1).clamp(0, 603);
+      var desiredIndex = savedIndex;
+      if (targetFraction < 1.0) {
+        desiredIndex = desiredIndex - (desiredIndex % 2);
+      }
+      if (desiredIndex != quranPagesController.initialPage) {
+        log('Recreating detached PageController with saved initialPage: $desiredIndex',
+            name: 'QuranCtrl');
+        quranPagesController = PreloadPageController(
+          initialPage: desiredIndex,
+          keepPage: true,
+          viewportFraction: targetFraction,
+        );
       }
     }
     return quranPagesController;
