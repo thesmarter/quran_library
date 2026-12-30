@@ -6,6 +6,12 @@ part of '/quran.dart';
 /// وتسجيلها عبر [loadFontFromList]. لا تُحفظ نسخة مفكوكة على القرص: فك
 /// الصفحة يستغرق نحو 1ms في الخلفية، بينما كانت النسخ تبلغ 167MB.
 ///
+/// **مجلد خطوط خارجي من المضيف**: إن عيّن المضيف [externalFontCachePath]
+/// يُقرأ خط الصفحة المفكوك منه أولًا (`page{N}.ttf`)، وإلا يُفك من الـ asset.
+/// المكتبة لا تكتب في هذا المجلد أبدًا ولا تحذف منه شيئًا — المضيف يملكه.
+/// هذا يتيح للتطبيقات المضيفة توزيع خطوط الصفحات كملفات مفكوكة مزروعة
+/// على القرص دون تضمين الـ assets في بناء التطبيق.
+///
 /// **التحميل الكسول**: تُحمّل فقط الصفحات القريبة من الصفحة الحالية،
 /// ثم تُكمَل بقية الصفحات في الخلفية تدريجيًا.
 class QuranFontsService {
@@ -24,6 +30,13 @@ class QuranFontsService {
 
   /// حذف مجلد الخطوط المفكوكة الذي أنشأته الإصدارات السابقة (مرة لكل تشغيل).
   static Future<void>? _oldDiskCacheRemoval;
+
+  /// مسار مجلد خارجي يملكه التطبيق المضيف فيه خطوط الصفحات المفكوكة
+  /// (`page1.ttf` … `page604.ttf`)، اختياري. عند تعيينه يُقرأ خط الصفحة
+  /// منه أولًا، ولا تحذف المكتبة منه شيئًا أبدًا (انظر [_removeOldDiskCache]).
+  /// نوعه سلسلة مسار (لا كائن `Directory`) كي لا يتسرب نوع منصّات IO
+  /// الخاص بالمكتبة إلى واجهة المضيف.
+  static String? externalFontCachePath;
 
   /// هل الصفحة المحددة جاهزة للعرض؟ (1-based)
   static bool isPageReady(int page) =>
@@ -76,7 +89,7 @@ class QuranFontsService {
     if (_transparentLoadedPages.contains(page)) return Future.value(true);
     try {
       final familyName = 'page$page';
-      return _decompressFromAsset(page).then((fontBytes) async {
+      return _loadFontBytes(page).then((fontBytes) async {
         final transparentBytes = _modifyCpalAllColors(
           Uint8List.fromList(fontBytes),
           const Color(0x00000000), // شفاف بالكامل — الألفا 0.
@@ -101,8 +114,13 @@ class QuranFontsService {
 
   /// كانت الإصدارات حتى 5.3.1 تحفظ الخطوط المفكوكة في مجلد مستندات التطبيق
   /// (حتى 167MB)؛ نحذفها من أجهزة المستخدمين الحاليين.
+  ///
+  /// عندما يعيّن المضيف [externalFontCachePath] لا يُحذف شيء: المجلد
+  /// ملكٌ للمضيف وقد يكون هو ذاته مجلد التخزين القديم وقد زرع المضيف فيه
+  /// خطوطه المفكوكة عمدًا (توزيع دون تضمين الـ assets)، فحذفه يكسر القراءة.
   static Future<void> _removeOldDiskCache() async {
     if (kIsWeb) return;
+    if (externalFontCachePath != null) return;
     try {
       final appDir = await getApplicationDocumentsDirectory();
       final dir = Directory('${appDir.path}/quran_fonts_cache');
@@ -233,7 +251,7 @@ class QuranFontsService {
     return _pageLoadFutures.putIfAbsent(page, () async {
       try {
         final familyName = 'page$page';
-        final fontBytes = await _decompressFromAsset(page);
+        final fontBytes = await _loadFontBytes(page);
 
         // 1. خط فاتح أصلي
         await loadFontFromList(fontBytes, fontFamily: familyName);
@@ -272,6 +290,23 @@ class QuranFontsService {
             name: 'QuranFontsService', stackTrace: st);
       }
     });
+  }
+
+  /// بايتات خط صفحة مفكوكة: من المجلد الخارجي للمضيف إن وُجد الملف فيه
+  /// (`page{N}.ttf`)، وإلا تُفك من الـ asset. قراءة ملف تالف/غائب لا
+  /// تمنع المسار الاحتياطي من الـ asset.
+  static Future<Uint8List> _loadFontBytes(int page) async {
+    final dirPath = externalFontCachePath;
+    if (dirPath != null) {
+      final file = File('$dirPath/page$page.ttf');
+      try {
+        if (await file.exists()) return await file.readAsBytes();
+      } catch (e, st) {
+        log('QuranFontsService: external font cache read failed for page $page: $e',
+            name: 'QuranFontsService', stackTrace: st);
+      }
+    }
+    return _decompressFromAsset(page);
   }
 
   /// فك ضغط ملف `.ttf.gz` من الـ assets خارج خيط الواجهة.
