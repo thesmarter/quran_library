@@ -1,5 +1,6 @@
-import 'dart:io' as io show Directory, File;
+import 'dart:io' as io show Directory, File, GZipCodec;
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:quran_library/quran.dart';
@@ -26,6 +27,7 @@ void main() {
   });
 
   tearDown(() async {
+    QuranFontsService.externalFontCachePath = null;
     await QuranFontsService.clearCache();
     if (await docs.exists()) {
       await docs.delete(recursive: true);
@@ -60,5 +62,31 @@ void main() {
     expect(QuranFontsService.isPageReady(1), isTrue);
     expect(cacheDir().existsSync(), isFalse);
     expect(other.existsSync(), isTrue, reason: 'لا يُمس غير مجلد الخطوط');
+  });
+
+  test('خط خارجي مزروع من المضيف يُقرأ من مجلده ولا يُحذف أبدًا', () async {
+    // خط حقيقي مفكوك من الـ asset (نفس ما يزرعه المضيف على القرص).
+    final gz = await rootBundle.load(
+      'packages/quran_library/assets/fonts/quran_fonts_qfc4/'
+      'QCF4001_COLOR-Regular.ttf.gz',
+    );
+    final ttf = io.GZipCodec().decode(
+      gz.buffer.asUint8List(gz.offsetInBytes, gz.lengthInBytes),
+    );
+
+    // حتى لو كان المجلد الخارجي هو ذاته مجلد التخزين الافتراضي القديم،
+    // وجوده معيَّنًا من المضيف يمنع حذف المكتبة له.
+    final hostDir = cacheDir()..createSync(recursive: true);
+    io.File('${hostDir.path}/page1.ttf').writeAsBytesSync(ttf);
+    QuranFontsService.externalFontCachePath = hostDir.path;
+
+    await QuranFontsService.ensurePagesLoaded(1, radius: 0);
+
+    expect(QuranFontsService.isPageReady(1), isTrue);
+    expect(
+      io.File('${hostDir.path}/page1.ttf').existsSync(),
+      isTrue,
+      reason: 'المكتبة لا تحذف من مجلد المضيف شيئًا',
+    );
   });
 }
