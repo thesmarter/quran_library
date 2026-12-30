@@ -123,7 +123,9 @@ class _PatchedPreloadPageViewState extends State<PatchedPreloadPageView> {
   Widget build(BuildContext context) {
     final AxisDirection axisDirection = _getDirection(context);
     final ScrollPhysics? physics = widget.pageSnapping
-        ? const PageScrollPhysics().applyTo(widget.physics)
+        ? PageTurnScrollPhysics(
+            viewportFraction: widget.controller.viewportFraction,
+          ).applyTo(widget.physics)
         : widget.physics;
 
     final int preload = widget.preloadPagesCount;
@@ -173,6 +175,77 @@ class _PatchedPreloadPageViewState extends State<PatchedPreloadPageView> {
           );
         },
       ),
+    );
+  }
+}
+
+/// فيزياء تقليب بعتبة اتجاهية أقل من الافتراضية.
+///
+/// [PageScrollPhysics] القياسية عند الإفلات بسرعة شبه صفرية تستقر على
+/// أقرب صفحة، فلا تقلب إلا بعد تجاوز نصف عرض الصفحة. سحبة الإصبع
+/// البطيئة المتأنية (التي يتباطأ فيها الإصبع قبل الرفع) تنتهي عمليًا
+/// بسرعة صفرية، فيضطر القارئ لسحب شبه كامل العرض حتى تقلب الصفحة —
+/// بينما في المحاكي تكون سحبات الفأرة سريعة فتعمل قاعدة السرعة
+/// وتقلب بمسافة قصيرة. هذه الفيزياء تبقي قاعدة السرعة كما هي عند
+/// الرميات السريعة، وتخفض عتبة المسافة عند الإفلات البطيء إلى
+/// [dragThreshold] من عرض الصفحة في اتجاه السحب.
+class PageTurnScrollPhysics extends PageScrollPhysics {
+  const PageTurnScrollPhysics({super.parent, this.viewportFraction = 1.0});
+
+  /// كسر عرض الصفحة الذي يكفي للتقليب عند الإفلات بسرعة صفرية تقريبًا.
+  static const double dragThreshold = 0.30;
+
+  /// نسبة عرض الصفحة من الشاشة (من متحكّم الصفحات: 1.0 أو 0.5 للصفحتين).
+  final double viewportFraction;
+
+  @override
+  PageTurnScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return PageTurnScrollPhysics(
+      parent: buildParent(ancestor),
+      viewportFraction: viewportFraction,
+    );
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    final double pageExtent = position.viewportDimension * viewportFraction;
+    if (pageExtent <= 0 || position.outOfRange) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    final Tolerance tolerance = toleranceFor(position);
+    final double pageFloat = position.pixels / pageExtent;
+    final int targetPage;
+    if (velocity > tolerance.velocity) {
+      targetPage = (pageFloat + 0.5).round();
+    } else if (velocity < -tolerance.velocity) {
+      targetPage = (pageFloat - 0.5).round();
+    } else {
+      // إفلات بطيء: العتبة الاتجاهية بدل أقرب صفحة. اتجاه النية من
+      // إشارة السرعة الصغيرة المتبقية عند الرفع (إصبع ما زال يتحرك
+      // ببطء أخيرًا)، وعند الصفر التام يُحسم بالأقرب كالقياسية.
+      final int base = pageFloat.floor();
+      final double frac = pageFloat - base;
+      if (velocity > 0) {
+        targetPage = frac > dragThreshold ? base + 1 : base;
+      } else if (velocity < 0) {
+        targetPage = (1 - frac) > dragThreshold ? base : base + 1;
+      } else {
+        targetPage = pageFloat.round();
+      }
+    }
+    final int maxPage = (position.maxScrollExtent / pageExtent).round();
+    final double targetPixels =
+        targetPage.clamp(0, maxPage).toDouble() * pageExtent;
+    if (targetPixels == position.pixels) return null;
+    return ScrollSpringSimulation(
+      spring,
+      position.pixels,
+      targetPixels,
+      velocity,
+      tolerance: tolerance,
     );
   }
 }
