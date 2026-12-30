@@ -77,7 +77,10 @@ class QuranRepository {
   /// number read by the user and saves it for future reference.
   ///
   /// [lastPage]: The page number to be saved.
-  void saveLastPage(int lastPage) =>
+  ///
+  /// Returns the write future (memory updated synchronously, disk flush
+  /// queued) so callers can surface flush failures instead of dropping it.
+  Future<void> saveLastPage(int lastPage) =>
       GetStorage().write(_StorageConstants().lastPage, lastPage);
 
   /// Retrieves the last page number from the storage.
