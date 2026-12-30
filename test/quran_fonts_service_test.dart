@@ -5,6 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:quran_library/quran.dart';
 
+/// BUILD_ONLY (build/no-bundled-qcf4-fonts): اختبارات هذا الملف تعتمد
+/// أصول خطوط QCF4 المضغوطة، وهي غير مضمّنة في بناء تطبيق Muslim app
+/// عمدًا (المضيف يزرع الخطوط المفكوكة على القرص). تُتخطّى هنا فقط؛
+/// على `main` تعمل كاملة.
+const String _assetTestsSkipReason =
+    'build/no-bundled-qcf4-fonts: QCF4 assets are not bundled in the '
+    'Muslim app build; page fonts are host-seeded instead.';
+
 class _FakePathProvider extends PathProviderPlatform {
   _FakePathProvider(this.docsPath);
 
@@ -48,7 +56,7 @@ void main() {
     expect(QuranFontsService.isPageReady(1), isTrue);
     expect(QuranFontsService.isPageReady(2), isTrue);
     expect(docs.listSync(), isEmpty);
-  });
+  }, skip: _assetTestsSkipReason);
 
   test('الخطوط المفكوكة من إصدار سابق تُحذف ولا تُقرأ', () async {
     cacheDir().createSync(recursive: true);
@@ -62,7 +70,7 @@ void main() {
     expect(QuranFontsService.isPageReady(1), isTrue);
     expect(cacheDir().existsSync(), isFalse);
     expect(other.existsSync(), isTrue, reason: 'لا يُمس غير مجلد الخطوط');
-  });
+  }, skip: _assetTestsSkipReason);
 
   test('خط خارجي مزروع من المضيف يُقرأ من مجلده ولا يُحذف أبدًا', () async {
     // خط حقيقي مفكوك من الـ asset (نفس ما يزرعه المضيف على القرص).
@@ -88,5 +96,5 @@ void main() {
       isTrue,
       reason: 'المكتبة لا تحذف من مجلد المضيف شيئًا',
     );
-  });
+  }, skip: _assetTestsSkipReason);
 }

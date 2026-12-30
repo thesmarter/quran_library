@@ -45,5 +45,7 @@ void main() {
     await pumpFrames(tester, 20);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(QuranFontsService.loadedCount, 12 + 21);
-  });
+    // BUILD_ONLY: يتطلب تحميل خطوط الصفحات من أصول QCF4 المضغوطة، وهي
+    // غير مضمّنة في بناء Muslim app (انظر BUILD_BRANCH.md) — يعمل على main.
+  }, skip: true); // build/no-bundled-qcf4-fonts: QCF4 assets not bundled (host-seeded fonts)
 }
