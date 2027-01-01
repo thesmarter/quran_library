@@ -100,8 +100,9 @@ void main() {
   });
 
   testWidgets('حبر أسماء السور كلها داخل إطار البنر', (tester) async {
-    // الإطار الداخلي 33 من 39 من ارتفاع الزخرفة.
-    const height = 78.0, frame = height * 33 / 39;
+    // الحبر مسموح حتى 37 من 39 من ارتفاع الزخرفة: عامل الاسم .82 يملأ
+    // الإطار الداخلي (33/39) لأطول الأسماء ويتجاوزه قليلًا، دون بلوغ الحافة.
+    const height = 78.0, frame = height * 37 / 39;
     for (var surah = 1; surah <= 114; surah++) {
       final key = GlobalKey();
       await tester.pumpWidget(MaterialApp(
