@@ -108,12 +108,16 @@ class AyahWithTafsirInline extends StatelessWidget {
         controller: quranCtrl.getPageController(context),
         physics: const ClampingScrollPhysics(),
         onPageChanged: (pageIndex) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!context.mounted) return;
-            if (onPageChanged != null) onPageChanged!(pageIndex);
-            quranCtrl.state.currentPageNumber.value = pageIndex + 1;
-            quranCtrl.saveLastPage(pageIndex + 1);
-          });
+          // حفظ متزامن (لا postFrame): انظر تعليق _onPageChange في
+          // QuranLibraryScreen — الخروج الفوري كان يُسقط آخر صفحة.
+          quranCtrl.state.currentPageNumber.value = pageIndex + 1;
+          quranCtrl.saveLastPage(pageIndex + 1);
+          if (onPageChanged != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              onPageChanged!(pageIndex);
+            });
+          }
         },
         pageSnapping: true,
         itemBuilder: (ctx, index) => InkWell(

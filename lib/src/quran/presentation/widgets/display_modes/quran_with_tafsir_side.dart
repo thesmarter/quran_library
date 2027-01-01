@@ -88,15 +88,22 @@ class QuranWithTafsirSide extends StatelessWidget {
                   ? const NeverScrollableScrollPhysics()
                   : const ClampingScrollPhysics(),
               onPageChanged: (pageIndex) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!context.mounted) return;
-                  if (onPageChanged != null) onPageChanged!(pageIndex);
-                  quranCtrl.state.currentPageNumber.value = pageIndex + 1;
-                  quranCtrl.saveLastPage(pageIndex + 1);
-                  if (quranCtrl.isQpcV4Enabled) {
+                // حفظ متزامن (لا postFrame): انظر تعليق _onPageChange في
+                // QuranLibraryScreen — الخروج الفوري كان يُسقط آخر صفحة.
+                quranCtrl.state.currentPageNumber.value = pageIndex + 1;
+                quranCtrl.saveLastPage(pageIndex + 1);
+                if (onPageChanged != null) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!context.mounted) return;
+                    onPageChanged!(pageIndex);
+                  });
+                }
+                if (quranCtrl.isQpcV4Enabled) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!context.mounted) return;
                     quranCtrl.scheduleQpcV4AllPagesPrebuild();
-                  }
-                });
+                  });
+                }
               },
               pageSnapping: true,
               itemBuilder: (ctx, index) => InkWell(

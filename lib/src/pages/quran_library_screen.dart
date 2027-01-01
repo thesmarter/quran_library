@@ -793,24 +793,28 @@ class QuranLibraryScreen extends StatelessWidget {
   }
 
   void _onPageChange(BuildContext context, int pageIndex, QuranCtrl quranCtrl) {
-    // تشغيل العمليات في الخلفية لتجنب تجميد UI
-    // Run operations in background to avoid UI freeze
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!context.mounted) return;
-      if (onPageChanged != null) {
-        // لا تلمس الـ Overlay إذا كان المستخدم يدير الحدث بنفسه
+    // الحفظ والحالة متزامنان فورًا: تأجيلهما داخل postFrame بشرط mounted
+    // كان يُسقط حفظ آخر صفحة إن خرج القارئ قبل تنفيذ الإطار التالي،
+    // فيعود عند الفتح التالي صفحةً للخلف. يُؤجَّل فقط تحضير QPC (الأثقل).
+    quranCtrl.state.currentPageNumber.value = pageIndex + 1;
+    quranCtrl.saveLastPage(pageIndex + 1);
+    if (onPageChanged != null) {
+      // لا تلمس الـ Overlay إذا كان المستخدم يدير الحدث بنفسه.
+      // النداء مؤجَّل لإطار لاحق: إشعارات التمرير قد تصل أثناء التخطيط،
+      // ونداء المضيف فيه (setState/Overlay) يرمي عندها. الحفظ أعلاه متزامن.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
         onPageChanged!(pageIndex);
-      }
-      quranCtrl.state.currentPageNumber.value = pageIndex + 1;
-      quranCtrl.saveLastPage(pageIndex + 1);
+      });
+    }
 
-      if (quranCtrl.isQpcV4Enabled) {
+    if (quranCtrl.isQpcV4Enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
         // جدولة تحضير QPC v4 بعد خمول حتى لا ينافس أثناء التقليب.
         quranCtrl.scheduleQpcV4AllPagesPrebuild();
-        // تحميل كسول: تأكد من جاهزية الصفحات القريبة من الصفحة الحالية
-        // QuranFontsService.ensurePagesLoaded(pageIndex + 1, radius: 3);
-      }
-    });
+      });
+    }
   }
 }
 

@@ -481,23 +481,28 @@ class SurahDisplayScreen extends StatelessWidget {
     SurahCtrl surahCtrl,
     QuranCtrl quranCtrl,
   ) {
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!context.mounted) return;
+    // حفظ متزامن (لا postFrame بشرط mounted): الخروج الفوري كان يُسقط
+    // حفظ آخر صفحة (انظر _onPageChange في QuranLibraryScreen). يُؤجَّل
+    // فقط تحضير خطوط QPC.
+    final realQuranPage = surahCtrl.getRealQuranPageNumber(pageIndex);
+    quranCtrl.state.currentPageNumber.value = realQuranPage;
+    quranCtrl.saveLastPage(realQuranPage);
 
-      if (onPageChanged != null) {
+    if (onPageChanged != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
         onPageChanged!(pageIndex);
-      }
+      });
+    }
 
-      final realQuranPage = surahCtrl.getRealQuranPageNumber(pageIndex);
-      quranCtrl.state.currentPageNumber.value = realQuranPage;
-      quranCtrl.saveLastPage(realQuranPage);
-
-      // تحضير خطوط QPC v4 للصفحات المجاورة
-      // Prewarm QPC v4 fonts for adjacent pages
-      if (quranCtrl.isQpcV4Enabled) {
+    if (quranCtrl.isQpcV4Enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        // تحضير خطوط QPC v4 للصفحات المجاورة
+        // Prewarm QPC v4 fonts for adjacent pages
         quranCtrl.prewarmQpcV4Pages(realQuranPage - 1);
-      }
-    });
+      });
+    }
   }
 
   /// بناء صفحة واحدة من صفحات السورة

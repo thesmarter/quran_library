@@ -392,17 +392,20 @@ class QuranPagesScreen extends StatelessWidget {
                       clipBehavior: Clip.hardEdge,
                       onPageChanged: (localIndex) {
                         final globalIndex = startIndex + localIndex;
-                        WidgetsBinding.instance.addPostFrameCallback((_) async {
-                          if (!context.mounted) return;
-                          if (onPageChanged != null) {
+                        // حفظ متزامن (لا postFrame بشرط mounted): الخروج
+                        // الفوري كان يُسقط حفظ آخر صفحة (انظر _onPageChange
+                        // في QuranLibraryScreen).
+                        quranCtrl.state.currentPageNumber.value =
+                            globalIndex + 1;
+                        quranCtrl.saveLastPage(globalIndex + 1);
+                        if (onPageChanged != null) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!context.mounted) return;
                             onPageChanged!(globalIndex);
-                          } else {
-                            quranCtrl.state.isShowMenu.value = false;
-                          }
-                          quranCtrl.state.currentPageNumber.value =
-                              globalIndex + 1;
-                          quranCtrl.saveLastPage(globalIndex + 1);
-                        });
+                          });
+                        } else {
+                          quranCtrl.state.isShowMenu.value = false;
+                        }
                       },
                       itemBuilder: (ctx, localIndex) {
                         final globalIndex = startIndex + localIndex;
