@@ -489,7 +489,10 @@ class SurahDisplayScreen extends StatelessWidget {
     quranCtrl.saveLastPage(realQuranPage);
 
     if (onPageChanged != null) {
-      onPageChanged!(pageIndex);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        onPageChanged!(pageIndex);
+      });
     }
 
     if (quranCtrl.isQpcV4Enabled) {

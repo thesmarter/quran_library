@@ -112,7 +112,12 @@ class AyahWithTafsirInline extends StatelessWidget {
           // QuranLibraryScreen — الخروج الفوري كان يُسقط آخر صفحة.
           quranCtrl.state.currentPageNumber.value = pageIndex + 1;
           quranCtrl.saveLastPage(pageIndex + 1);
-          if (onPageChanged != null) onPageChanged!(pageIndex);
+          if (onPageChanged != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              onPageChanged!(pageIndex);
+            });
+          }
         },
         pageSnapping: true,
         itemBuilder: (ctx, index) => InkWell(

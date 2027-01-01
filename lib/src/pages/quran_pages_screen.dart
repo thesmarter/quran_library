@@ -399,7 +399,10 @@ class QuranPagesScreen extends StatelessWidget {
                             globalIndex + 1;
                         quranCtrl.saveLastPage(globalIndex + 1);
                         if (onPageChanged != null) {
-                          onPageChanged!(globalIndex);
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!context.mounted) return;
+                            onPageChanged!(globalIndex);
+                          });
                         } else {
                           quranCtrl.state.isShowMenu.value = false;
                         }

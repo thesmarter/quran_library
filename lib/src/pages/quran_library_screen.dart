@@ -799,8 +799,13 @@ class QuranLibraryScreen extends StatelessWidget {
     quranCtrl.state.currentPageNumber.value = pageIndex + 1;
     quranCtrl.saveLastPage(pageIndex + 1);
     if (onPageChanged != null) {
-      // لا تلمس الـ Overlay إذا كان المستخدم يدير الحدث بنفسه
-      onPageChanged!(pageIndex);
+      // لا تلمس الـ Overlay إذا كان المستخدم يدير الحدث بنفسه.
+      // النداء مؤجَّل لإطار لاحق: إشعارات التمرير قد تصل أثناء التخطيط،
+      // ونداء المضيف فيه (setState/Overlay) يرمي عندها. الحفظ أعلاه متزامن.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        onPageChanged!(pageIndex);
+      });
     }
 
     if (quranCtrl.isQpcV4Enabled) {
