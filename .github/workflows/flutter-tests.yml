@@ -1,0 +1,52 @@
+# يتحقّق من الحزمة على كل PR وعلى main: تحليل ثابت + كامل حزمة الاختبارات.
+# Verifies the package on every PR and on main: static analysis + the full test suite.
+#
+# إصدار Flutter مثبَّت صراحةً (لا "latest") كي لا يتغيّر سلوك الـ CI بلا قرار:
+# ارفعه بشكل مقصود مع تحديث pubspec.yaml عند الحاجة.
+# The Flutter version is pinned on purpose (never "latest") so CI does not change
+# behaviour on its own: bump it deliberately, together with pubspec.yaml.
+name: Flutter tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.4
+          channel: stable
+          cache: true
+
+      - name: Versions
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # الأخطاء والتحذيرات تُفشل البناء؛ الملاحظات (info) لا تُفشله لأن أكثرها
+      # تحذيرات إهمال من Flutter نفسه (مثل material.dart بعد 3.47) لا من كود الحزمة.
+      # Errors and warnings fail the build; info-level notes do not, because most of
+      # them are Flutter's own deprecations (material.dart after 3.47), not package code.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test --reporter compact
