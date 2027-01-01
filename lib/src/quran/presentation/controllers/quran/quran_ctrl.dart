@@ -724,7 +724,7 @@ class QuranCtrl extends GetxController {
             name: 'QuranCtrl');
         // القفزة حدثت فعلًا: احفظ هدفها هنا لا تعتمد على إشعارات لاحقة
         // قد لا تصل إن خرج القارئ فورًا (وفروع بلا عملاء لا ترسل شيئًا).
-        saveLastPage((page + 1).clamp(1, 604));
+        saveLastPage((targetPage + 1).clamp(1, 604));
         _localPagesController!.jumpToPage(localIndex);
         return;
       }
@@ -732,14 +732,14 @@ class QuranCtrl extends GetxController {
     if (quranPagesController.hasClients) {
       log('Jumping to page: $targetPage (requested: $page, isDual: $isDual)',
           name: 'QuranCtrl');
-      saveLastPage((page + 1).clamp(1, 604));
+      saveLastPage((targetPage + 1).clamp(1, 604));
       quranPagesController.jumpToPage(
         targetPage,
       );
     } else {
       log('Creating new PageController for page: $targetPage',
           name: 'QuranCtrl');
-      saveLastPage((page + 1).clamp(1, 604));
+      saveLastPage((targetPage + 1).clamp(1, 604));
       quranPagesController = PreloadPageController(
         initialPage: targetPage,
         keepPage: true,
@@ -854,11 +854,30 @@ class QuranCtrl extends GetxController {
       if (desiredIndex != quranPagesController.initialPage) {
         log('Recreating detached PageController with saved initialPage: $desiredIndex',
             name: 'QuranCtrl');
+        final oldController = quranPagesController;
+        // keepPage كما في فرع needsNewController: الاستعادة هنا من التخزين
+        // صراحةً، وترك PageStorage يعيد قيمة قديمة يُعيد المشكلة نفسها.
         quranPagesController = PreloadPageController(
           initialPage: desiredIndex,
-          keepPage: true,
+          keepPage: kIsWeb || GetPlatform.isDesktop,
           viewportFraction: targetFraction,
         );
+        // هذا داخل build: كتابة Rx هنا تبني أثناء البناء، فتُؤجَّل لإطار.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (isClosed) return;
+          state.currentPageNumber.value = desiredIndex + 1;
+        });
+        // المتحكّم المستبدَل يُصرَّف بعد الإطار كما في الفرع الآخر، وإلا
+        // بقي معلّقًا بلا مرجع.
+        if (oldController != quranPagesController) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            try {
+              oldController.dispose();
+            } catch (_) {
+              // تجاهل أي أخطاء تصريف إن كان قد صُرّف سابقًا
+            }
+          });
+        }
       }
     }
     return quranPagesController;
