@@ -222,10 +222,12 @@ class _RenderWideBanner extends RenderProxyBox {
         width = math.max(width, child.size.width);
       }
     });
+    // السقف ارتفاع الخانة كاملًا: حبر الزخرفة 33/39 من ارتفاعها أصلًا،
+    // فحتى عند ملء الخانة يبقى بين الحبر والسطرين فراغ، ولا يلامس.
+    // (كان السقف ٪٩٢ فقيّد التكبير على منصات يكون فيها ارتفاع خانة
+    // العنوان أصغر نسبيًا، فجاء البنر أضيق من الكلام بنحو ٥٪.)
     final scale = math.max(
-        1.0,
-        math.min(
-            width / _ornament.width, size.height * .92 / _ornament.height));
+        1.0, math.min(width / _ornament.width, size.height / _ornament.height));
     final center = size.center(Offset.zero);
     return Matrix4.translationValues(
         center.dx * (1 - scale), center.dy * (1 - scale), 0)
